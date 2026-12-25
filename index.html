@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Krevix</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #eef1f5; }
+  #login, #chat { height: 100dvh; max-width: 600px; margin: 0 auto; display: flex; flex-direction: column; }
+  [hidden] { display: none !important; }
+  #login { justify-content: center; padding: 24px; gap: 12px; }
+  input { font-size: 16px; padding: 12px; border: 1px solid #ccc; border-radius: 20px; }
+  button { font-size: 16px; padding: 12px 18px; border: 0; border-radius: 20px; background: #2481cc; color: #fff; }
+  #list { flex: 1; overflow-y: auto; padding: 12px; }
+  .msg { width: fit-content; max-width: 80%; margin: 6px 0; padding: 8px 12px; border-radius: 14px; background: #fff; overflow-wrap: anywhere; }
+  .mine { margin-left: auto; background: #d9fdd3; }
+  .msg small { display: block; color: #2481cc; }
+  form { display: flex; gap: 8px; padding: 8px; }
+  form input { flex: 1; min-width: 0; }
+  #error { color: #c00; text-align: center; margin: 4px; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <input id="name" placeholder="Ismingiz" maxlength="30">
+  <button id="enter">Kirish</button>
+</div>
+
+<div id="chat" hidden>
+  <div id="list"></div>
+  <form id="form">
+    <input id="text" placeholder="Xabar yozing" maxlength="1000" autocomplete="off">
+    <button>Yuborish</button>
+  </form>
+</div>
+
+<p id="error"></p>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+// Krevix loyihasining sozlamalari
+const firebaseConfig = {
+  apiKey: "AIzaSyCW4hyA2JdrCh7tjp2WfoTvbCAWh2wVgb8",
+  authDomain: "krevix-messanger.firebaseapp.com",
+  projectId: "krevix-messanger",
+  appId: "1:890835255350:web:9b79261bcbc2f5f33e5897"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const messages = collection(getFirestore(app), "messages");
+const $ = id => document.getElementById(id);
+const showError = e => $("error").textContent = "Xato: " + e.message;
+let myName = "";
+
+$("enter").onclick = async () => {
+  myName = $("name").value.trim();
+  if (!myName) return;
+  $("enter").disabled = true;
+  try {
+    const { user } = await signInAnonymously(auth);
+    $("login").hidden = true;
+    $("chat").hidden = false;
+    listen(user.uid);
+  } catch (e) {
+    showError(e);
+    $("enter").disabled = false;
+  }
+};
+
+function listen(uid) {
+  const q = query(messages, orderBy("time", "desc"), limit(100));
+  onSnapshot(q, snapshot => {
+    const list = $("list");
+    list.replaceChildren();
+    snapshot.docs.reverse().forEach(doc => {
+      const m = doc.data();
+      const box = document.createElement("div");
+      box.className = m.uid === uid ? "msg mine" : "msg";
+      const who = document.createElement("small");
+      who.textContent = m.name;
+      box.append(who, document.createTextNode(m.text));
+      list.append(box);
+    });
+    list.scrollTop = list.scrollHeight;
+  }, showError);
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = "";
+  addDoc(messages, { uid: auth.currentUser.uid, name: myName, text, time: serverTimestamp() })
+    .catch(showError);
+};
+</script>
+</body>
+</html>
