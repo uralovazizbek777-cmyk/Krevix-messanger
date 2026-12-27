@@ -94,6 +94,54 @@ main.reels{padding:0;scroll-snap-type:y mandatory}
 .reel .like.on button{color:var(--neon)}
 .screen{position:absolute;inset:0;background:var(--bg);z-index:3;display:flex;flex-direction:column}
 .composer button.round{width:40px;height:40px}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+a{color:var(--neon);cursor:pointer}
+.mehead{text-align:center;margin:8px 0 18px;flex:none}
+.bio{margin:8px 0;white-space:pre-wrap}
+.actions>button b{font-size:18px}
+.actions>button[data-follow]{justify-content:center;font-size:14px;background:var(--neon);color:#000}
+.heading{flex:1;min-width:0}
+.heading h1{padding:0 4px;font-size:18px}
+.heading small{display:block;padding:0 4px;font-size:12px}
+.pinbar{display:flex;gap:10px;padding:8px 14px;background:var(--card);border-bottom:1px solid #333;font-size:13px}
+.pinbar span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.gif img,.gif video{display:block;width:100%;max-width:220px;border-radius:10px}
+.gifs{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;min-height:80px}
+.gifs .gif{min-height:80px}
+.comment{align-items:flex-start}
+.comment p{white-space:pre-wrap;overflow-wrap:anywhere}
+.comment>button{width:32px;height:32px;border:0;box-shadow:none;background:none}
+.comment>button svg{width:18px;height:18px;color:var(--mut)}
+.grid>div{position:relative}
+.mark{position:absolute;top:4px;right:6px;text-shadow:0 0 4px #000}
+main.reels{position:relative;overflow:hidden;display:flex;flex-direction:column}
+.feed,.screen main.reels{overflow-y:auto;scroll-snap-type:y mandatory}
+.feed{flex:1;min-height:0}
+.reel{width:100%}
+.reel>img{width:100%;height:100%;object-fit:contain;min-height:0}
+.reel .info{right:72px;display:flex;flex-direction:column;gap:6px}
+.who{display:flex;align-items:center;gap:8px}
+.who .av{width:36px;height:36px}
+.who b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.reel .follow{flex:none;padding:5px 10px;font-size:12px;background:#0006;box-shadow:none}
+.side-actions{position:absolute;right:8px;bottom:12px;display:flex;flex-direction:column;gap:8px;align-items:center}
+.act{display:flex;flex-direction:column;align-items:center;font-size:11px;text-shadow:0 0 4px #000}
+.act button{background:#0006;border:0;box-shadow:none}
+.act.on button{color:var(--neon)}
+.reelsearch{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:flex-end;gap:8px;pointer-events:none}
+.reelsearch>*{pointer-events:auto}
+.reelsearch input{background:#0008;flex:1;min-width:0}
+.reelsearch button{background:#0005;border:0;box-shadow:none}
+.empty{margin-top:80px}
+.preview{padding:14px;border-radius:14px}
+#lock{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;padding:20px}
+#lock h1{flex:none}
+#lock .col{width:220px}
+.pattern{display:grid;grid-template-columns:repeat(3,72px);justify-content:center;touch-action:none}
+.pattern div{width:72px;height:72px;display:grid;place-items:center}
+.pattern i{width:18px;height:18px;border-radius:50%;border:2px solid var(--neon)}
+.pattern .on i{background:var(--neon);box-shadow:0 0 14px var(--neon)}
 </style>
 </head>
 <body>
@@ -195,6 +243,108 @@ function media(m) {
   return box;
 }
 
+// ---------- haqoratli so'zlar filtri ----------
+const BAD = new RegExp("^(" + [
+  "jalab\\w*", "qanjiq\\w*", "qanchiq\\w*", "qo'toq\\w*", "qotoq\\w*", "dalbayo[bp]\\w*", "gandon\\w*", "haromi\\w*", "pidar\\w*", "blya\\w*",
+  "suka(lar)?", "sik", "sik(ay|ib|ish|aman|ding|kan|tir|vor)\\w*", "ko't(ing|ingni|inga|ini|ni|ga)?", "am(ing|ingni|inga|ini)",
+  "fuck\\w*", "motherfuck\\w*", "shit(s|ty)?", "bitch\\w*", "asshole\\w*", "bastard\\w*", "dickhead\\w*", "cunt\\w*", "pussy", "whore\\w*", "slut\\w*", "nigg(er|a)s?",
+  "бля\\p{L}*", "сука", "хуй\\p{L}*", "пизд\\p{L}*", "[её]ба\\p{L}*"
+].join("|") + ")$", "u");
+const clean = s => String(s ?? "").replace(/[\p{L}\p{N}_'ʻʼ‘’`]+/gu, w => BAD.test(w.toLowerCase().replace(/[ʻʼ‘’`]/g, "'")) ? "***" : w);
+
+// ---------- video siqish va GIF ----------
+const once = (target, name) => new Promise((ok, no) => { target.addEventListener(name, ok, { once: true }); target.addEventListener("error", () => no(new Error("Fayl ochilmadi")), { once: true }); });
+async function openVideo(file) {
+  const v = document.createElement("video");
+  v.playsInline = true; v.preload = "auto";
+  const ready = once(v, "loadeddata");
+  v.src = URL.createObjectURL(file);
+  await ready;
+  return v;
+}
+const fit = (w, h, max) => { const k = Math.min(1, max / Math.max(w, h, 1)); return el("canvas", { width: Math.round(w * k / 2) * 2 || 2, height: Math.round(h * k / 2) * 2 || 2 }); };
+
+async function record(canvas, stream, options, run) {
+  const parts = [], rec = new MediaRecorder(stream, options);
+  rec.ondataavailable = e => parts.push(e.data);
+  const done = new Promise(ok => rec.onstop = ok);
+  rec.start();
+  await run();
+  rec.stop(); await done;
+  stream.getTracks().forEach(x => x.stop());
+  const type = (rec.mimeType || "video/webm").split(";")[0];
+  return new File(parts, "video." + (type.includes("mp4") ? "mp4" : "webm"), { type });
+}
+
+async function transcode(file, { max = 480, seconds = 180, sound = true, progress } = {}) {
+  const v = await openVideo(file);
+  const length = isFinite(v.duration) ? Math.min(v.duration, seconds) : seconds;
+  const canvas = fit(v.videoWidth, v.videoHeight, max), g = canvas.getContext("2d");
+  const stream = canvas.captureStream(24);
+  let ac;
+  if (sound) {
+    try {
+      ac = new AudioContext(); await ac.resume();
+      const out = ac.createMediaStreamDestination();
+      ac.createMediaElementSource(v).connect(out);
+      out.stream.getAudioTracks().forEach(x => stream.addTrack(x));
+    } catch { v.muted = true; }
+  } else v.muted = true;
+  const bits = Math.max(150000, Math.min(800000, Math.floor(4.2e6 * 8 / length) - 48000));
+  try {
+    return await record(canvas, stream, { videoBitsPerSecond: bits, audioBitsPerSecond: 48000 }, () => new Promise((ok, no) => {
+      const timer = setInterval(() => {
+        g.drawImage(v, 0, 0, canvas.width, canvas.height);
+        progress?.(Math.min(99, Math.round(v.currentTime / length * 100)));
+        if (v.ended || v.currentTime >= length) { clearInterval(timer); v.pause(); ok(); }
+      }, 40);
+      v.play().catch(e => { clearInterval(timer); no(e); });
+    }));
+  } finally { ac?.close(); URL.revokeObjectURL(v.src); }
+}
+
+async function gifFromImages(files) {
+  const images = await Promise.all([...files].slice(0, 10).map(async f => {
+    const img = new Image(), ready = once(img, "load");
+    img.src = URL.createObjectURL(f); await ready; return img;
+  }));
+  const canvas = fit(images[0].width, images[0].height, 360), g = canvas.getContext("2d"), stream = canvas.captureStream(12);
+  return record(canvas, stream, { videoBitsPerSecond: 800000 }, async () => {
+    for (let i = 0; i < images.length * 8; i++) {
+      const img = images[Math.floor(i / 8) % images.length], k = Math.min(canvas.width / img.width, canvas.height / img.height);
+      g.fillStyle = "#000"; g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(img, (canvas.width - img.width * k) / 2, (canvas.height - img.height * k) / 2, img.width * k, img.height * k);
+      await new Promise(ok => setTimeout(ok, 80));
+    }
+  });
+}
+
+async function poster(file) {
+  try {
+    const v = await openVideo(file);
+    const seeked = once(v, "seeked"); v.currentTime = Math.min(0.2, (v.duration || 1) / 2);
+    await Promise.race([seeked, new Promise(ok => setTimeout(ok, 2000))]);
+    const c = fit(v.videoWidth, v.videoHeight, 360);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(v.src);
+    return c.toDataURL("image/jpeg", 0.6);
+  } catch { return ""; }
+}
+
+// Rasm va videoni yuklashdan oldin kichraytiradi
+async function prepare(file, progress) {
+  if (file.type.startsWith("video/") && file.size > 1.5 * 1024 * 1024) {
+    if (file.size > 150 * 1024 * 1024) throw new Error("Video juda katta (150 MB dan oshmasin)");
+    const v = await openVideo(file); const d = v.duration; URL.revokeObjectURL(v.src);
+    if (d > 185) throw new Error("Video 3 daqiqadan uzun bo'lmasin");
+    try {
+      const small = await transcode(file, { progress });
+      return small.size && small.size < file.size ? small : file;
+    } catch (e) { if (file.size <= MAX) return file; throw e; }
+  }
+  return compress(file);
+}
+
 // ---------- yordamchilar ----------
 const $ = s => document.querySelector(s);
 const store = {
@@ -278,7 +428,7 @@ const t = k => LANG[lang][k];
 let uid, me = {}, tab = "chats", subs = [];
 const users = {};
 const watch = (ref, cb) => subs.push(onSnapshot(ref, cb, fail));
-const clear = () => { subs.forEach(u => u()); subs = []; watcher?.disconnect(); playing?.pause(); };
+const clear = () => { subs.forEach(u => u()); subs = []; stopFeed?.(); stopFeed = null; playing?.pause(); };
 Element.prototype.appendChildClass = function (c) { this.classList.add(c); return this; };
 const getUser = async (id, fresh) => {
   if (fresh || !users[id]) users[id] = (await getDoc(doc(db, "users", id))).data() || { name: "?" };
@@ -297,7 +447,8 @@ $("#google").onclick = async () => {
 };
 
 onAuthStateChanged(auth, async user => {
-  clear(); closeSheet();
+  clear(); closeSheet(); closeScreen(); stopGlobals(); uid = null;
+  document.querySelector("#lock")?.remove();
   $("#login").hidden = !!user; $("#app").hidden = !user;
   if (!user) return;
   try {
@@ -305,7 +456,16 @@ onAuthStateChanged(auth, async user => {
     const ref = doc(db, "users", uid), snap = await getDoc(ref);
     if (!snap.exists()) await setDoc(ref, { name: (user.displayName || "User").slice(0, 40), username: "", bio: "", avatar: "" });
     me = await getUser(uid, true);
+    lockApp();
+    await loadMine();
+    startGlobals();
     show("chats");
+    const post = new URLSearchParams(location.search).get("post");
+    if (post) {
+      history.replaceState(null, "", location.pathname);
+      const s = await getDoc(doc(db, "posts", post));
+      if (s.exists()) openPost({ id: post, ref: s.ref, ...s.data() });
+    }
   } catch (e) { fail(e); }
 });
 
@@ -326,14 +486,13 @@ function show(name) {
     store.set("theme", store.get("theme") === "blue" ? "red" : "blue"); applyTheme(); show(tab);
   });
   head.append(title, theme);
-  if (["chats", "contacts", "reels"].includes(name)) {
+  if (["chats", "contacts"].includes(name)) {
     const input = el("input", { placeholder: t("search"), hidden: true });
     let timer;
     input.oninput = () => { clearTimeout(timer); timer = setTimeout(() => {
       const q = input.value.trim();
       if (name === "contacts") return filterRows(q, main);
       remember(q);
-      if (name === "reels") return reelsPage(main, q);
       search(q, main);
     }, 600); };
     head.append(input, iconBtn("search", () => {
@@ -344,7 +503,7 @@ function show(name) {
   const nav = el("nav", {}, ...[["chats","chat"],["reels","video"],["contacts","user"],["settings","gear"],["profile",null]].map(([n, i]) =>
     el("button", { className: n === name ? "on" : "", onclick: () => show(n) },
       i ? icon(i) : avatar(me.avatar, me.name), el("span", { textContent: t(n === "profile" ? "profileTab" : n) }))));
-  $("#app").replaceChildren(head, main, nav);
+  $("#app").replaceChildren(...(name === "reels" ? [main, nav] : [head, main, nav]));
   if (name === "chats") $("#app").append(el("button", { className: "fab round", onclick: newChat }, icon("plus")));
   ({ chats: chatList, reels: reelsPage, contacts: contactList, settings: settingsPage, profile: profilePage })[name](main);
 }
@@ -367,7 +526,8 @@ function chatList(main) {
       const muted = store.get("mute_" + c.id) === "1";
       const side = el("span", { className: "side" }, timeText(c.lastAt),
         unread ? el("span", { className: "badge", textContent: unread > 99 ? "99+" : unread, style: muted ? "background:#555" : "" }) : null);
-      return row(u ? u.avatar : c.avatar, u ? u.name : c.title, c.lastText || (c.type === "channel" ? "Kanal" : c.type === "group" ? "Guruh" : ""), () => openChat(c.id), side);
+      const saved = c.type === "dm" && c.members.every(m => m === uid);
+      return row(u ? u.avatar : c.avatar, saved ? "Saqlanganlar" : u ? clean(u.name) : c.title, clean(c.lastText) || (c.type === "channel" ? "Kanal" : c.type === "group" ? "Guruh" : ""), () => openChat(c.id), side);
     }));
     if (!$("header input") || $("header input").hidden)
       main.replaceChildren(...(rows.length ? rows : [el("p", { className: "mut", textContent: t("empty") })]));
@@ -381,7 +541,7 @@ async function search(text, main) {
     const snap = await getDocs(query(collection(db, "usernames"), orderBy(documentId()), startAt(q), endAt(q + "\uf8ff"), limit(20)));
     const rows = await Promise.all(snap.docs.map(async d => {
       const { type, id } = d.data();
-      if (type === "user") { const u = await getUser(id, true); return row(u.avatar, u.name, "@" + d.id, () => userCard(id)); }
+      if (type === "user") { const u = await getUser(id, true); return row(u.avatar, clean(u.name), "@" + d.id, () => userCard(id)); }
       const c = (await getDoc(doc(db, "chats", id))).data();
       return c && row(c.avatar, c.title, (c.type === "channel" ? "Kanal" : "Guruh") + " · @" + d.id, () => openChat(id));
     }));
@@ -397,7 +557,7 @@ const cleanUsername = v => {
 };
 
 function newChat() {
-  const type = el("select", {}, el("option", { value: "group", textContent: "Guruh (hamma yozadi)" }), el("option", { value: "channel", textContent: "Kanal (faqat adminlar yozadi)" }));
+  const type = el("select", {}, el("option", { value: "group", textContent: "Guruh" }), el("option", { value: "channel", textContent: "Kanal" }));
   const title = el("input", { placeholder: "Nomi", maxLength: 60 });
   const name = el("input", { placeholder: "@username", maxLength: 33 });
   openSheet("Yangi guruh yoki kanal", type, title, name, btn("Yaratish", async () => {
@@ -405,7 +565,7 @@ function newChat() {
     if (!title.value.trim()) throw new Error("Nom yozing");
     if ((await getDoc(doc(db, "usernames", u))).exists()) throw new Error("Bu username band");
     const ref = doc(collection(db, "chats")), batch = writeBatch(db);
-    batch.set(ref, { type: type.value, title: title.value.trim(), username: u, owner: uid, members: [uid], admins: {}, banned: [], lastText: "", lastAt: serverTimestamp() });
+    batch.set(ref, { type: type.value, title: clean(title.value.trim()), username: u, owner: uid, members: [uid], admins: {}, banned: [], lastText: "", lastAt: serverTimestamp() });
     batch.set(doc(db, "usernames", u), { type: "chat", id: ref.id });
     await batch.commit(); closeSheet(); openChat(ref.id);
   }));
@@ -421,40 +581,51 @@ async function openDm(other) {
 const right = (c, r) => c.owner === uid || c.admins?.[uid]?.[r] === true;
 
 function openChat(id) {
-  clear();
-  if (history.state !== "chat") history.pushState("chat", "");
+  clear(); closeScreen(); closeSheet();
+  if (history.state === "screen") history.replaceState("chat", "");
+  else if (history.state !== "chat") history.pushState("chat", "");
+  openId = id;
   const list = el("main"), bottom = el("div");
-  const title = el("h1"), info = iconBtn("more"), face = el("span");
-  $("#app").replaceChildren(el("header", {}, iconBtn("back", () => history.back()), face, title, info), list, bottom);
+  const wall = store.get("wall", "");
+  if (wall) list.style.cssText = "background:linear-gradient(#0006,#0006),url(" + wall + ") center/cover";
+  const title = el("h1"), status = el("small", { className: "mut" }), info = iconBtn("more"), face = el("span");
+  const find = el("input", { placeholder: "Chatdan qidirish", hidden: true });
+  const heading = el("div", { className: "heading" }, title, status);
+  const pinBar = el("div", { className: "pinbar", hidden: true });
+  $("#app").replaceChildren(el("header", {}, iconBtn("back", () => history.back()), face, heading, find,
+    iconBtn("search", () => { find.hidden = !find.hidden; heading.hidden = !find.hidden; find.value = ""; filter(); if (!find.hidden) find.focus(); }), info), pinBar, list, bottom);
   const chatRef = doc(db, "chats", id), msgs = collection(chatRef, "messages");
 
   const input = el("input", { type: "text", placeholder: t("write"), maxLength: 4000 });
-  let chat, barState, reply = null;
+  let chat, barState, reply = null, editing = null, lastSnap, other;
 
   const replyText = el("span");
   const replyBar = el("div", { className: "replybar", hidden: true }, replyText,
-    el("span", { textContent: "✕", onclick: () => setReply(null) }));
+    el("span", { textContent: "✕", onclick: () => { if (editing) input.value = ""; setReply(null); } }));
   const setReply = m => {
-    reply = m ? { name: m.name, text: (m.text || m.fileName || "Fayl").slice(0, 80) } : null;
+    editing = null;
+    reply = m ? { name: m.name, text: clean(m.text || m.fileName || "Fayl").slice(0, 80) } : null;
     replyBar.hidden = !m;
     if (m) { replyText.textContent = "↩ " + reply.name + ": " + reply.text; input.focus(); }
   };
+  const setEdit = (ref, m) => {
+    setReply(null); editing = ref; input.value = m.text; replyBar.hidden = false;
+    replyText.textContent = "✎ Tahrirlanmoqda"; input.focus();
+  };
 
   const send = async extra => {
-    const data = { uid, name: me.name, text: "", time: serverTimestamp(), ...extra };
+    const data = { ...extra };
     if (reply) data.reply = reply;
     setReply(null);
-    const batch = writeBatch(db);
-    batch.set(doc(msgs), data);
-    batch.update(chatRef, { lastText: (data.text || (data.kind === "voice" ? "Ovozli xabar" : data.fileName)).slice(0, 80), lastAt: serverTimestamp(), count: increment(1) });
-    await batch.commit();
+    await sendTo({ id }, data);
   };
 
   const note = el("div", { className: "replybar", hidden: true });
   const sendFile = async (file, kind) => {
-    note.hidden = false; note.textContent = "Yuklanmoqda...";
+    note.hidden = false; note.textContent = "Tayyorlanmoqda...";
     try {
-      file = await compress(file);
+      if (kind !== "voice") file = await prepare(file, n => note.textContent = "Video siqilmoqda " + n + "%");
+      note.textContent = "Yuklanmoqda...";
       const saved = await upload(file);
       const type = kind || (file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : file.type.startsWith("audio/") ? "audio" : "file");
       await send({ ...saved, mime: file.type, kind: type, fileName: file.name.slice(0, 100) });
@@ -464,8 +635,9 @@ function openChat(id) {
 
   const picker = el("input", { type: "file", hidden: true });
   picker.onchange = () => { if (picker.files[0]) sendFile(picker.files[0]); picker.value = ""; closeSheet(); };
-  const attach = () => openSheet("Yuborish", card(...[["image", "#2f9cf4", "Rasm / GIF / video", "image/*,video/*"], ["music", "#a05ae0", "Musiqa", "audio/*"], ["file", "#e08a2f", "Fayl", ""]]
-    .map(([i, color, label, accept]) => item(i, color, label, "", () => { picker.accept = accept; picker.click(); }))));
+  const attach = () => openSheet("Yuborish", card(...[["image", "#2f9cf4", "Rasm / video", "image/*,video/*"], ["music", "#a05ae0", "Musiqa", "audio/*"], ["file", "#e08a2f", "Fayl", ""]]
+    .map(([i, color, label, accept]) => item(i, color, label, "", () => { picker.accept = accept; picker.click(); })),
+    item("smile", "#3aa856", "GIF", "", () => gifPicker(g => send(gifData(g)).catch(fail)).catch(fail))));
 
   let recorder;
   const mic = el("button", { type: "button", className: "round", onclick: async () => {
@@ -481,20 +653,27 @@ function openChat(id) {
       r.start(); mic.classList.add("rec");
     } catch (e) { fail(e); }
   } }, icon("mic"));
-  subs.push(() => { if (recorder) { recorder.cancelled = true; recorder.stop(); } });
+  subs.push(() => { openId = null; if (recorder) { recorder.cancelled = true; recorder.stop(); } });
 
   const emojis = el("div", { className: "composer", hidden: true }, ...["😀","😂","😍","👍","🔥","❤️","😢"].map(e =>
-    el("button", { textContent: e, className: "round", onclick: () => input.value += e })));
+    el("button", { type: "button", textContent: e, className: "round", onclick: () => input.value += e })));
   const form = el("form", { className: "composer" },
     iconBtn("smile", () => emojis.hidden = !emojis.hidden),
     input, iconBtn("clip", attach), mic, el("button", { className: "round" }, icon("up")), picker);
   form.onsubmit = async e => {
     e.preventDefault();
-    const text = input.value.trim(); if (!text) return;
+    const text = clean(input.value.trim()); if (!text) return;
     input.value = "";
-    try { await send({ text }); } catch (err) { input.value = text; fail(err); }
+    try {
+      if (editing) { const ref = editing; setReply(null); await updateDoc(ref, { text, edited: true }); }
+      else await send({ text });
+    } catch (err) {
+      input.value = text;
+      fail(chat?.type === "dm" && err.code === "permission-denied" ? new Error("Xabar yuborib bo'lmadi. Siz bloklangan bo'lishingiz mumkin.") : err);
+    }
   };
 
+  const canPin = () => chat.type === "dm" || right(chat, "del");
   const actions = (d, m) => {
     const mine = m.uid === uid;
     const react = e => btn(e, async () => {
@@ -502,72 +681,135 @@ function openChat(id) {
       if (all[uid] === e) delete all[uid]; else all[uid] = e;
       closeSheet(); await updateDoc(d.ref, { reactions: all });
     });
-    openSheet(m.name,
+    const forward = () => chatChoices("Kimga yo'naltirasiz?", async c => {
+      closeSheet();
+      const { uid: _u, name, time, reactions, reply, edited, fwd, ...data } = m;
+      await sendTo(c, { ...data, fwd: fwd || name }).then(() => alert("Yo'naltirildi")).catch(fail);
+    }).catch(fail);
+    openSheet(clean(m.name),
       chat.reactionsOn !== false && el("div", { className: "photos" }, ...["👍","❤️","😂","🔥","😮","😢","👎"].map(react)),
       card(item("reply", "#2f9cf4", "Javob berish", "", () => { closeSheet(); setReply(m); }),
+        m.text && item("file", "#3b78e7", "Nusxalash", "", async () => { closeSheet(); await copy(m.text); }),
+        item("up", "#a05ae0", "Yo'naltirish", "", forward),
+        canPin() && item("link", "#3aa856", "Qadab qo'yish (pin)", "", async () => { closeSheet(); await updateDoc(chatRef, { pinned: { id: d.id, text: (m.text || m.fileName || "Xabar").slice(0, 80) } }).catch(fail); }),
+        mine && m.text && !m.fwd && item("edit", "#e8a020", "Tahrirlash", "", () => { closeSheet(); setEdit(d.ref, m); }),
+        !mine && item("bell", "#e08a2f", "Shikoyat qilish", "", () => report("message", d.ref.path)),
         (mine || (chat.type !== "dm" && right(chat, "del"))) && item("trash", "#e0455a", "O'chirish", "", async () => { closeSheet(); await deleteDoc(d.ref).catch(fail); })));
   };
+
+  const nodes = new Map();
+  let lastId;
+  const filter = () => {
+    const q = find.value.trim().toLowerCase();
+    nodes.forEach(n => n.node.hidden = !!q && !n.text.includes(q));
+  };
+  find.oninput = filter;
+  // boshqa odam o'qiganmi
+  const wasRead = m => !!(chat && m.time && Object.entries(chat.seenBy || {}).some(([who, at]) => who !== uid && at?.seconds >= m.time.seconds));
+  const paint = () => {
+    if (!lastSnap) return;
+    const docs = [...lastSnap.docs].reverse().filter(d => !blocked.has(d.data().uid));
+    const items = docs.map(d => {
+      const m = d.data(), mine = m.uid === uid;
+      const tick = !mine ? "" : !m.time ? " …" : wasRead(m) ? " ✓✓" : " ✓";
+      const key = JSON.stringify([m.reactions, !!m.time, m.text, tick]);
+      const old = nodes.get(d.id);
+      if (old?.key === key) return old.node;
+      const time = m.time ? m.time.toDate().toLocaleTimeString("uz", { hour: "2-digit", minute: "2-digit" }) : "";
+      const count = {};
+      Object.values(m.reactions || {}).forEach(e => count[e] = (count[e] || 0) + 1);
+      const reacts = Object.entries(count).map(([e, n]) => e + " " + n).join("  ");
+      const node = el("div", { className: mine ? "msg mine" : "msg", onclick: e => {
+          if (!e.target.closest("audio,video,a")) actions(d, m);
+        } },
+        el("small", { textContent: clean(m.name) }),
+        m.fwd && el("small", { textContent: "Yo'naltirilgan: " + clean(m.fwd) }),
+        m.reply && el("div", { className: "quote", textContent: clean(m.reply.name + ": " + m.reply.text) }),
+        m.kind === "gif" ? gifView(m) : media(m), ...linkify(clean(m.text)),
+        el("time", { textContent: (m.edited ? "tahrirlangan " : "") + time + tick }),
+        reacts && el("div", { className: "reacts", textContent: reacts }));
+      nodes.set(d.id, { key, node, text: clean((m.text || "") + " " + (m.fileName || "")).toLowerCase() });
+      return node;
+    });
+    list.replaceChildren(...items);
+    filter();
+    const newest = docs.at(-1)?.id;
+    if (newest !== lastId) { lastId = newest; list.scrollTop = list.scrollHeight; }
+  };
+
+  let marked = 0;
+  const markRead = () => {
+    if (!chat || !lastSnap || document.hidden || !chat.members.includes(uid)) return;
+    const newest = lastSnap.docs.map(d => d.data()).find(m => m.uid !== uid && m.time);
+    if (newest && newest.time.seconds > marked && !(chat.seenBy?.[uid]?.seconds >= newest.time.seconds)) {
+      marked = newest.time.seconds;
+      updateDoc(chatRef, { ["seenBy." + uid]: serverTimestamp() }).catch(() => {});
+    }
+  };
+
+  const presence = async () => {
+    if (!other || other === uid) return;
+    const u = await getUser(other, true);
+    status.textContent = seenText(u);
+  };
+  const timer = setInterval(() => presence().catch(() => {}), 45000);
+  subs.push(() => clearInterval(timer));
 
   watch(chatRef, async snap => {
     chat = snap.data(); if (!chat) return;
     store.set("seen_" + id, chat.count || 0);
     const member = chat.members.includes(uid), banned = chat.banned.includes(uid);
+    pinBar.hidden = !chat.pinned;
+    if (chat.pinned) pinBar.replaceChildren(el("span", { textContent: "📌 " + clean(chat.pinned.text), onclick: () => nodes.get(chat.pinned.id)?.node.scrollIntoView({ block: "center" }) }),
+      canPin() ? el("b", { textContent: "✕", onclick: () => updateDoc(chatRef, { pinned: null }).catch(fail) }) : "");
+    paint(); markRead();
     if (chat.type === "dm") {
-      const other = chat.members.find(m => m !== uid) || uid;
+      const first = !other;
+      other = chat.members.find(m => m !== uid) || uid;
       const u = await getUser(other);
-      title.textContent = u.name; face.replaceChildren(avatar(u.avatar, u.name));
-      info.onclick = title.onclick = face.onclick = () => userCard(other);
+      title.textContent = other === uid ? "Saqlanganlar" : clean(u.name);
+      face.replaceChildren(avatar(u.avatar, u.name));
+      info.onclick = heading.onclick = face.onclick = () => other !== uid && userCard(other);
+      if (first) presence().catch(() => {});
     } else {
       title.textContent = chat.title; face.replaceChildren(avatar(chat.avatar, chat.title));
-      info.onclick = title.onclick = face.onclick = () => chatInfo(id);
+      status.textContent = chat.members.length + (chat.type === "channel" ? " obunachi" : " a'zo");
+      info.onclick = heading.onclick = face.onclick = () => chatInfo(id);
     }
-    const canPost = !banned && (chat.type === "channel" ? right(chat, "post") : member);
+    const canSend = !banned && (chat.type === "channel" ? right(chat, "post") : member);
     const join = !member && !banned && chat.type !== "dm" && btn(t("join"), () => updateDoc(chatRef, { members: arrayUnion(uid) }));
     if (join) join.style.cssText = "display:block;margin:8px auto";
-    const state = [member, canPost, !!join].join();
+    const state = [member, canSend, !!join].join();
     if (state === barState) return;
     barState = state;
-    bottom.replaceChildren(...[join, canPost && note, canPost && replyBar, canPost && emojis, canPost && form].filter(Boolean));
+    bottom.replaceChildren(...[join, canSend && note, canSend && replyBar, canSend && emojis, canSend && form].filter(Boolean));
   });
 
-  const nodes = new Map();
-  let lastId;
-  watch(query(msgs, orderBy("time", "desc"), limit(100)), snap => {
-    const docs = snap.docs.reverse();
-    const items = docs.map(d => {
-      const m = d.data(), key = JSON.stringify([m.reactions, !!m.time]);
-      const old = nodes.get(d.id);
-      if (old?.key === key) return old.node;
-      const time = m.time ? m.time.toDate().toLocaleTimeString("uz", { hour: "2-digit", minute: "2-digit" }) : "…";
-      const count = {};
-      Object.values(m.reactions || {}).forEach(e => count[e] = (count[e] || 0) + 1);
-      const reacts = Object.entries(count).map(([e, n]) => e + " " + n).join("  ");
-      const node = el("div", { className: m.uid === uid ? "msg mine" : "msg", onclick: e => {
-          if (!e.target.closest("audio,video,a")) actions(d, m);
-        } },
-        el("small", { textContent: m.name }),
-        m.reply && el("div", { className: "quote", textContent: m.reply.name + ": " + m.reply.text }),
-        media(m), m.text, el("time", { textContent: time }),
-        reacts && el("div", { className: "reacts", textContent: reacts }));
-      nodes.set(d.id, { key, node });
-      return node;
-    });
-    list.replaceChildren(...items);
-    const newest = docs.at(-1)?.id;
-    if (newest !== lastId) { lastId = newest; list.scrollTop = list.scrollHeight; }
-  });
+  watch(query(msgs, orderBy("time", "desc"), limit(200)), snap => { lastSnap = snap; paint(); markRead(); });
 }
+
+const linkify = text => String(text || "").split(/(https?:\/\/\S+)/).map((part, i) => i % 2
+  ? el("a", { textContent: part, onclick: async e => {
+      e.stopPropagation();
+      const u = new URL(part);
+      const post = u.origin === location.origin && u.searchParams.get("post");
+      if (!post) return window.open(part, "_blank", "noopener");
+      const s = await getDoc(doc(db, "posts", post));
+      if (s.exists()) openPost({ id: post, ref: s.ref, ...s.data() }); else alert("Post o'chirilgan");
+    } }) : part);
 
 const RIGHTS = { post: "Kanalga yozish", del: "Xabarlarni o'chirish", info: "Ma'lumotni o'zgartirish", ban: "A'zolarni bloklash", promote: "Admin tayinlash" };
 
+let screenSubs = [];
 const screen = (head, ...kids) => {
   closeScreen();
   if (history.state !== "screen") history.pushState("screen", "");
+  document.querySelectorAll(".reel video").forEach(v => v.pause());
   const main = el("main", {}, ...kids.filter(Boolean));
   $("#app").append(el("div", { className: "screen" }, el("header", {}, iconBtn("back", () => history.back()), ...head), main));
   return main;
 };
-const closeScreen = () => document.querySelector(".screen")?.remove();
+const closeScreen = () => { screenSubs.forEach(u => u()); screenSubs = []; document.querySelector(".screen")?.remove(); };
 
 async function chatInfo(id) {
   const ref = doc(db, "chats", id), chat = (await getDoc(ref)).data();
@@ -617,6 +859,12 @@ function thumb(m) {
   const open = async () => openSheet(m.fileName || "", el(m.kind === "video" ? "video" : "img", { src: await load(m), controls: true, style: "max-width:100%" }));
   box.onclick = () => open().catch(fail);
   if (m.kind === "image") load(m).then(src => box.replaceChildren(el("img", { src }))).catch(() => {});
+  else if (m.poster) box.replaceChildren(el("img", { src: m.poster }));
+  else load(m).then(src => {
+    const v = el("video", { muted: true, playsInline: true, preload: "auto" });
+    v.onloadeddata = () => { v.currentTime = 0.2; };
+    v.src = src; box.replaceChildren(v);
+  }).catch(() => {});
   return box;
 }
 
@@ -628,7 +876,7 @@ function editChat(id, chat) {
   const about = el("textarea", { value: chat.about || "", maxLength: 300, rows: 4, placeholder: "Tavsif" });
   const reactions = el("input", { type: "checkbox", checked: chat.reactionsOn !== false });
   const save = btn(t("save"), async () => {
-    await updateDoc(ref, { title: title.value.trim() || chat.title, about: about.value.trim(), avatar: photo, reactionsOn: reactions.checked });
+    await updateDoc(ref, { title: clean(title.value.trim()) || chat.title, about: clean(about.value.trim()), avatar: photo, reactionsOn: reactions.checked });
     chatInfo(id);
   });
   screen([el("h1", { textContent: t("edit") }), save],
@@ -657,17 +905,223 @@ function memberCard(ref, chat, m, u) {
     right(chat, "ban") && btn("Bloklash", async () => { await updateDoc(ref, { banned: arrayUnion(m), members: arrayRemove(m) }); closeSheet(); chatInfo(ref.id); }));
 }
 
-async function userCard(id) {
-  const u = await getUser(id, true);
-  const photos = (await getDocs(collection(db, "users", id, "photos"))).docs.map(d => el("img", { src: d.data().data }));
-  const grid = await postGrid(id);
-  openSheet(u.name, avatar(u.avatar, u.name).appendChildClass("big"),
-    el("p", { className: "mut center", textContent: u.username ? "@" + u.username : "" }),
-    el("p", { textContent: u.bio }),
-    el("div", { className: "actions" }, labeled("chat", "Xabar", () => openDm(id)),
-      id !== uid ? labeled("plus", "Kontaktga", async () => { await setDoc(doc(db, "users", uid, "contacts", id), { time: serverTimestamp() }); closeSheet(); }) : null),
-    el("div", { className: "photos" }, ...photos), grid);
+// ---------- obuna, bloklash, shikoyat ----------
+let following = new Set(), blocked = new Set(), globals = [];
+
+async function toggleFollow(id) {
+  const mine = doc(db, "users", uid, "following", id), theirs = doc(db, "users", id, "followers", uid);
+  const batch = writeBatch(db), on = following.has(id);
+  if (on) { batch.delete(mine); batch.delete(theirs); }
+  else { batch.set(mine, { time: serverTimestamp() }); batch.set(theirs, { time: serverTimestamp() }); }
+  await batch.commit();
+  on ? following.delete(id) : following.add(id);
+  return !on;
 }
+function followButton(id, className = "") {
+  const b = el("button", { type: "button", className });
+  const paint = () => b.textContent = following.has(id) ? "Obunadasiz" : "Obuna bo'lish";
+  b.onclick = async e => { e.stopPropagation(); try { await toggleFollow(id); document.querySelectorAll('[data-follow="' + id + '"]').forEach(x => x.textContent = b.textContent = following.has(id) ? "Obunadasiz" : "Obuna bo'lish"); paint(); } catch (err) { fail(err); } };
+  b.dataset.follow = id; paint();
+  return b;
+}
+function report(type, target) {
+  const reason = el("textarea", { placeholder: "Nima uchun shikoyat qilyapsiz?", maxLength: 500, rows: 3 });
+  openSheet("Shikoyat", reason, btn("Yuborish", async () => {
+    await addDoc(collection(db, "reports"), { uid, type, target, reason: reason.value.trim(), time: serverTimestamp() });
+    closeSheet(); alert("Shikoyat yuborildi");
+  }));
+}
+async function toggleBlock(id) {
+  const ref = doc(db, "users", uid, "blocked", id);
+  if (blocked.has(id)) { await deleteDoc(ref); blocked.delete(id); }
+  else {
+    if (!confirm("Bloklaysizmi? U sizga xabar yoza olmaydi.")) return;
+    await setDoc(ref, { time: serverTimestamp() }); blocked.add(id);
+  }
+}
+
+// Profil rasmini katta va tiniq ko'rsatadi
+function bigAvatar(id, u) {
+  const face = avatar(u.avatar, u.name).appendChildClass("big");
+  if (u.avatar) {
+    const full = getDocs(collection(db, "users", id, "photos")).then(s => s.docs.map(d => d.data()).find(p => p.thumb === u.avatar)?.data || u.avatar).catch(() => u.avatar);
+    full.then(src => face.querySelector("img").src = src);
+    face.onclick = async () => openSheet(u.name, el("img", { src: await full, style: "width:100%;border-radius:12px" }));
+  }
+  return face;
+}
+
+async function peopleList(title, col, id) {
+  const snap = await getDocs(collection(db, "users", id, col));
+  const rows = await Promise.all(snap.docs.map(async d => {
+    const u = await getUser(d.id);
+    return row(u.avatar, clean(u.name), u.username ? "@" + u.username : "", () => { closeSheet(); userCard(d.id); });
+  }));
+  openSheet(title + " (" + rows.length + ")", rows.length ? card(...rows) : el("p", { className: "mut", textContent: t("empty") }));
+}
+async function stats(id) {
+  const [a, b, posts] = await Promise.all([getDocs(collection(db, "users", id, "followers")), getDocs(collection(db, "users", id, "following")), myPosts(id)]);
+  const one = (n, label, onclick) => el("button", { type: "button", onclick }, el("b", { textContent: n }), el("span", { textContent: label }));
+  return el("div", { className: "actions" }, one(posts.length, "Postlar"),
+    one(a.docs.length, "Obunachilar", () => peopleList("Obunachilar", "followers", id).catch(fail)),
+    one(b.docs.length, "Obunalar", () => peopleList("Obunalar", "following", id).catch(fail)));
+}
+
+// Foydalanuvchining kanali (profil sahifasi)
+async function userCard(id) {
+  if (id === uid) { closeSheet(); return show("profile"); }
+  try {
+    closeSheet();
+    const u = await getUser(id, true);
+    const [numbers, grid, photos] = await Promise.all([stats(id), postGrid(id), getDocs(collection(db, "users", id, "photos"))]);
+    const more = () => openSheet(clean(u.name), card(
+      item("shield", "#e0455a", blocked.has(id) ? "Blokdan chiqarish" : "Bloklash", "", async () => { closeSheet(); await toggleBlock(id).catch(fail); }),
+      item("bell", "#e08a2f", "Shikoyat qilish", "", () => report("user", id))));
+    screen([el("h1", { textContent: u.username ? "@" + u.username : clean(u.name) }), iconBtn("more", more)],
+      bigAvatar(id, u),
+      el("h2", { className: "center", textContent: clean(u.name) }),
+      el("p", { className: "mut center", textContent: seenText(u) }),
+      el("p", { className: "center bio", textContent: clean(u.bio) }),
+      numbers,
+      el("div", { className: "actions" }, followButton(id), labeled("chat", "Xabar", () => openDm(id)),
+        labeled("plus", "Kontaktga", async () => { await setDoc(doc(db, "users", uid, "contacts", id), { time: serverTimestamp() }); alert("Kontaktlarga qo'shildi"); })),
+      el("div", { className: "photos" }, ...photos.docs.map(d => el("img", { src: d.data().data, onclick: () => openSheet("Rasm", el("img", { src: d.data().data, style: "width:100%" })) }))),
+      grid);
+  } catch (e) { fail(e); }
+}
+
+const seenText = u => {
+  if (!u.seen?.toDate) return "";
+  if (Date.now() - u.seen.toDate() < 130000) return "onlayn";
+  return "oxirgi marta: " + timeText(u.seen);
+};
+
+// ---------- GIF kutubxonasi ----------
+function gifView(m, onclick) {
+  const box = el("div", { className: "gif", onclick });
+  load(m).then(src => box.replaceChildren(String(m.mime).startsWith("image/")
+    ? el("img", { src }) : el("video", { src, muted: true, loop: true, autoplay: true, playsInline: true }))).catch(() => box.textContent = "GIF");
+  box.textContent = "...";
+  return box;
+}
+const gifData = g => ({ fileId: g.fileId, parts: g.parts, mime: g.mime, kind: "gif", fileName: "GIF" });
+
+async function gifPicker(onpick) {
+  const input = el("input", { placeholder: "GIF qidirish..." });
+  const grid = el("div", { className: "gifs" });
+  openSheet("GIF", input, btn("+ GIF yaratish", gifMaker), grid);
+  const snap = await getDocs(query(collection(db, "gifs"), orderBy("time", "desc"), limit(60)));
+  const all = snap.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data() })).filter(g => !blocked.has(g.uid));
+  const fill = () => {
+    const q = input.value.trim().toLowerCase();
+    const list = all.filter(g => !q || g.tags.toLowerCase().includes(q)).slice(0, 24);
+    grid.replaceChildren(...(list.length ? list.map(g => gifView(g, () => { closeSheet(); onpick(g); }))
+      : [el("p", { className: "mut", textContent: "GIF topilmadi. Birinchisini o'zingiz yarating." })]));
+  };
+  input.oninput = fill; fill();
+}
+
+function gifMaker() {
+  const tags = el("input", { placeholder: "Nomi va teglar (masalan: kulgi salom)", maxLength: 100 });
+  const file = el("input", { type: "file", accept: "video/*,image/*", multiple: true });
+  const note = el("p", { className: "mut", style: "white-space:normal", textContent: "Qisqa video (6 soniyagacha olinadi), bir nechta rasm yoki tayyor GIF tanlang." });
+  const make = btn("Yaratish", async () => {
+    const files = [...file.files], name = clean(tags.value.trim());
+    if (!files.length) throw new Error("Fayl tanlang");
+    if (!name) throw new Error("Nom yoki teg yozing");
+    make.disabled = true; note.textContent = "Tayyorlanmoqda, oynani yopmang...";
+    try {
+      let out;
+      if (files[0].type.startsWith("video/")) out = await transcode(files[0], { max: 320, seconds: 6, sound: false });
+      else if (files.length === 1 && files[0].type === "image/gif") out = files[0];
+      else out = await gifFromImages(files);
+      const saved = await upload(out);
+      await addDoc(collection(db, "gifs"), { uid, tags: name, mime: out.type, ...saved, time: serverTimestamp() });
+      closeSheet(); alert("GIF kutubxonaga qo'shildi");
+    } finally { make.disabled = false; }
+  });
+  openSheet("GIF yaratish", file, tags, note, make);
+}
+
+// ---------- izohlar ----------
+const mentions = text => clean(text).split(/(@[a-zA-Z0-9_]{4,32})/).map((part, i) => i % 2
+  ? el("a", { textContent: part, onclick: async e => {
+      e.stopPropagation();
+      const found = (await getDoc(doc(db, "usernames", part.slice(1).toLowerCase()))).data();
+      if (found?.type === "user") userCard(found.id); else if (found) openChat(found.id);
+    } }) : part);
+
+function comments(p, onchange) {
+  const main = screen([el("h1", { textContent: "Izohlar" })]);
+  const host = main.parentElement, col = collection(db, "posts", p.id, "comments");
+  const input = el("input", { type: "text", placeholder: "Izoh yozing...", maxLength: 1000 });
+  const send = async extra => {
+    await addDoc(col, { uid, name: me.name, username: me.username || "", text: "", time: serverTimestamp(), ...extra });
+  };
+  const form = el("form", { className: "composer" }, el("button", { type: "button", textContent: "GIF", onclick: () =>
+    gifPicker(g => send({ ...gifData(g), text: clean(input.value.trim()) }).then(() => input.value = "").catch(fail)).catch(fail) }),
+    input, el("button", { className: "round" }, icon("up")));
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const text = clean(input.value.trim()); if (!text) return;
+    input.value = "";
+    try { await send({ text }); } catch (err) { input.value = text; fail(err); }
+  };
+  host.append(form);
+  screenSubs.push(onSnapshot(query(col, orderBy("time", "asc"), limit(200)), async snap => {
+    const list = snap.docs.map(d => ({ ref: d.ref, ...d.data() })).filter(c => !blocked.has(c.uid));
+    const rows = await Promise.all(list.map(async c => {
+      const u = await getUser(c.uid);
+      const who = u.username || c.username;
+      return el("div", { className: "row comment" },
+        el("span", { onclick: () => userCard(c.uid) }, avatar(u.avatar, u.name)),
+        el("div", {}, el("b", { textContent: clean(u.name), onclick: () => userCard(c.uid) }),
+          el("p", {}, ...mentions(c.text)), c.fileId && gifView(c),
+          el("small", {}, timeText(c.time) + "  ",
+            el("a", { textContent: "Javob berish", onclick: () => { input.value = who ? "@" + who + " " : clean(u.name) + ", "; input.focus(); } }))),
+        (c.uid === uid || p.uid === uid)
+          ? iconBtn("trash", () => confirm("Izoh o'chirilsinmi?") && deleteDoc(c.ref).then(() => onchange?.()).catch(fail))
+          : iconBtn("shield", () => report("comment", c.ref.path)));
+    }));
+    main.replaceChildren(...(rows.length ? rows : [el("p", { className: "mut center", textContent: "Hali izoh yo'q" })]));
+    onchange?.(list.length);
+  }, fail));
+}
+
+// ---------- ulashish ----------
+const postLink = p => location.origin + location.pathname + "?post=" + p.id;
+async function chatChoices(title, onpick) {
+  const snap = await getDocs(query(collection(db, "chats"), where("members", "array-contains", uid)));
+  const rows = await Promise.all(snap.docs.map(async d => {
+    const c = { id: d.id, ...d.data() };
+    if (c.type === "channel" && !right(c, "post")) return null;
+    if (c.banned.includes(uid)) return null;
+    if (c.type !== "dm") return row(c.avatar, c.title, "", () => onpick(c));
+    const other = c.members.find(m => m !== uid);
+    if (!other) return null;
+    const u = await getUser(other);
+    return row(u.avatar, u.name, "", () => onpick(c));
+  }));
+  openSheet(title, card(row("", "Saqlanganlar", "", () => onpick({ id: uid + "_" + uid, type: "dm", saved: true })), ...rows.filter(Boolean)));
+}
+async function sendTo(c, data) {
+  const ref = doc(db, "chats", c.id);
+  if (c.saved && !(await getDoc(ref)).exists())
+    await setDoc(ref, { type: "dm", owner: uid, members: [uid, uid], admins: {}, banned: [], lastText: "", lastAt: serverTimestamp() });
+  const batch = writeBatch(db);
+  batch.set(doc(collection(ref, "messages")), { uid, name: me.name, text: "", time: serverTimestamp(), ...data });
+  batch.update(ref, { lastText: (data.text || data.fileName || "Xabar").slice(0, 80), lastAt: serverTimestamp(), count: increment(1), lastUid: uid });
+  await batch.commit();
+}
+function share(p) {
+  openSheet("Ulashish", card(
+    item("chat", "#2f9cf4", "Chatga yuborish", "", () => chatChoices("Kimga?", async c => {
+      closeSheet(); await sendTo(c, { text: postLink(p) }).then(() => alert("Yuborildi")).catch(fail);
+    }).catch(fail)),
+    item("link", "#3aa856", "Havolani nusxalash", "", async () => { closeSheet(); await copy(postLink(p)); }),
+    navigator.share && item("up", "#a05ae0", "Boshqa ilovaga", "", () => navigator.share({ url: postLink(p) }).catch(() => {}))));
+}
+const copy = async text => { try { await navigator.clipboard.writeText(text); } catch { prompt("Nusxalab oling:", text); } };
 
 // ---------- kontaktlar ----------
 const cleanPhone = v => {
@@ -703,11 +1157,13 @@ function contactList(main) {
 // ---------- sozlamalar ----------
 function settingsPage(main) {
   main.append(
-    el("h2", { className: "center", textContent: me.name }),
-    el("p", { className: "mut center", textContent: me.username ? "@" + me.username : "" }),
+    el("div", { className: "mehead" }, el("h2", { textContent: me.name }),
+      el("p", { className: "mut", textContent: me.username ? "@" + me.username : "" })),
     card(item("user", "#2f9cf4", "Hisob", "Ism, foydalanuvchi nomi, rasm", profileSheet),
-      item("chat", "#e8a020", t("chat"), "Matn o'lchami", sizeSheet),
-      item("key", "#3aa856", t("privacy"), "Telefon raqami", privacySheet),
+      item("chat", "#e8a020", t("chat"), "Matn o'lchami, fon rasmi, ovoz", sizeSheet),
+      item("key", "#3aa856", t("privacy"), "Qulf, telefon raqami, bloklanganlar", privacySheet),
+      item("smile", "#e0459a", "GIF yaratish", "Video yoki rasmlardan", gifMaker),
+      item("file", "#2f9cf4", "Saqlanganlar", "O'zingizga xabar va fayllar", () => openDm(uid)),
       item("data", "#3b78e7", t("data"), "Saqlangan sozlamalar", dataSheet),
       item("globe", "#a05ae0", t("lang"), { uz: "O'zbek", ru: "Русский", en: "English" }[lang], langSheet)));
 }
@@ -746,7 +1202,7 @@ async function profileSheet() {
     try {
       const free = [..."0123456789"].find(i => !snap.docs.some(d => d.id === i));
       if (free === undefined) throw new Error("Ko'pi bilan 10 ta rasm");
-      const data = await shrink(file.files[0], 800, 0.7), thumb = await shrink(file.files[0], 128, 0.7);
+      const data = await shrink(file.files[0], 800, 0.7), thumb = await shrink(file.files[0], 320, 0.8);
       await setDoc(doc(db, "users", uid, "photos", free), { data, thumb });
       await updateDoc(doc(db, "users", uid), { avatar: thumb });
       profileSheet();
@@ -764,7 +1220,7 @@ async function profileSheet() {
         }
         if (me.username) batch.delete(doc(db, "usernames", me.username));
       }
-      batch.update(doc(db, "users", uid), { name: name.value.trim() || me.name, username: n, bio: bio.value.trim(), birthday: birthday.value });
+      batch.update(doc(db, "users", uid), { name: clean(name.value.trim()) || me.name, username: n, bio: clean(bio.value.trim()), birthday: birthday.value });
       await batch.commit(); me = await getUser(uid, true); closeSheet(); show(tab);
     }));
 }
@@ -774,6 +1230,8 @@ async function privacySheet() {
   const old = (await getDoc(mine)).data()?.phone || "";
   const phone = el("input", { type: "tel", value: old, placeholder: "+998901234567" });
   openSheet(t("privacy"),
+    card(item("key", "#3aa856", "Ilova qulfi", "Chizma, PIN yoki parol", lockSheet),
+      item("shield", "#e0455a", "Bloklanganlar", String(blocked.size), () => blockedSheet().catch(fail))),
     el("p", { textContent: "Telefon raqamingiz (do'stlar sizni shu orqali topadi). Bo'sh qoldirsangiz, topa olmaydi." }), phone,
     btn(t("save"), async () => {
       const n = phone.value.trim() ? cleanPhone(phone.value) : "";
@@ -794,9 +1252,30 @@ async function privacySheet() {
 
 function sizeSheet() {
   const sample = el("div", { className: "msg mine", textContent: "Salom! Matn o'lchami shunday." });
+  const preview = () => sample.parentElement.style.background = store.get("wall", "") ? "url(" + store.get("wall") + ") center/cover" : "";
   const range = el("input", { type: "range", min: 12, max: 26, value: store.get("size", "16") });
   range.oninput = () => { store.set("size", range.value); applyTheme(); };
-  openSheet(t("chat"), sample, range);
+  const sound = el("input", { type: "checkbox", checked: store.get("sound", "1") === "1" });
+  sound.onchange = () => store.set("sound", sound.checked ? "1" : "0");
+  const box = el("div", { className: "preview" }, sample);
+  openSheet(t("chat"), box, range,
+    btn("Chat foniga rasm qo'yish", () => filePicker("image/*", async f => {
+      try {
+        const data = await shrink(f, 1000, 0.7);
+        try { localStorage.setItem("wall", data); } catch { throw new Error("Rasm juda katta"); }
+        preview();
+      } catch (e) { fail(e); }
+    })),
+    btn("Fonni olib tashlash", () => { try { localStorage.removeItem("wall"); } catch {} preview(); }),
+    el("label", {}, sound, "Yangi xabarda ovozli signal"));
+  preview();
+}
+async function blockedSheet() {
+  const rows = await Promise.all([...blocked].map(async id => {
+    const u = await getUser(id);
+    return row(u.avatar, u.name, "Blokdan chiqarish uchun bosing", async () => { await toggleBlock(id).catch(fail); blockedSheet(); });
+  }));
+  openSheet("Bloklanganlar", rows.length ? card(...rows) : el("p", { className: "mut", textContent: t("empty") }));
 }
 
 function dataSheet() {
@@ -815,47 +1294,59 @@ async function setPhoto(file) {
     const used = (await getDocs(collection(db, "users", uid, "photos"))).docs.map(d => d.id);
     const free = [..."0123456789"].find(i => !used.includes(i));
     if (free === undefined) throw new Error("Ko'pi bilan 10 ta rasm. Hisob sozlamalarida birini o'chiring.");
-    const data = await shrink(file, 800, 0.7), thumbData = await shrink(file, 128, 0.7);
+    const data = await shrink(file, 800, 0.7), thumbData = await shrink(file, 320, 0.8);
     await setDoc(doc(db, "users", uid, "photos", free), { data, thumb: thumbData });
     await updateDoc(doc(db, "users", uid), { avatar: thumbData });
     me = await getUser(uid, true); show("profile");
   } catch (e) { fail(e); }
 }
 
+// ---------- profil va postlar ----------
 async function myPosts(id) {
   const snap = await getDocs(query(collection(db, "posts"), where("uid", "==", id)));
   return snap.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data() })).sort((a, b) => (b.time?.seconds || 0) - (a.time?.seconds || 0));
 }
+const grid = posts => posts.length
+  ? el("div", { className: "grid" }, ...posts.map(p => {
+      const box = thumb(p);
+      if (p.fromUid) box.append(el("span", { className: "mark", textContent: "↻" }));
+      box.onclick = () => openPost(p);
+      return box;
+    }))
+  : el("p", { className: "mut center", textContent: t("empty") });
+const postGrid = async id => grid(await myPosts(id));
 
-async function postGrid(id) {
-  const posts = await myPosts(id);
-  return el("div", { className: "grid" }, ...posts.map(p => {
-    const box = thumb(p);
-    box.onclick = async () => {
-      try {
-        openSheet(p.caption || "Post", el(p.kind === "video" ? "video" : "img", { src: await load(p), controls: true, style: "max-width:100%" }),
-          p.uid === uid && card(item("trash", "#e0455a", "Postni o'chirish", "", async () => { await deleteDoc(p.ref).catch(fail); closeSheet(); show("profile"); })));
-      } catch (e) { fail(e); }
-    };
-    return box;
+function openPost(p) {
+  const main = screen([el("h1", { textContent: "Post" })]);
+  main.className = "reels";
+  screenSubs.push(feed(main, [p]));
+}
+async function savedPosts() {
+  const snap = await getDocs(collection(db, "users", uid, "saved"));
+  const list = await Promise.all(snap.docs.map(async d => {
+    const s = await getDoc(doc(db, "posts", d.id));
+    return s.exists() ? { id: d.id, ref: s.ref, ...s.data() } : null;
   }));
+  return list.filter(Boolean);
 }
 
 function newPost() {
   filePicker("image/*,video/*", file => {
     const caption = el("textarea", { placeholder: "Tavsif va #teglar", maxLength: 300 });
-    const share = btn("Joylash", async () => {
-      share.disabled = true; share.textContent = "Yuklanmoqda...";
+    const publish = btn("Joylash", async () => {
+      publish.disabled = true; publish.textContent = "Tayyorlanmoqda...";
       try {
-        const f = await compress(file);
+        const f = await prepare(file, n => publish.textContent = "Video siqilmoqda " + n + "%");
         const kind = f.type.startsWith("video/") ? "video" : "image";
+        publish.textContent = "Yuklanmoqda...";
+        const cover = kind === "video" ? await poster(file) : "";
         const saved = await upload(f);
-        await addDoc(collection(db, "posts"), { uid, name: me.name, caption: caption.value.trim(), kind, mime: f.type, ...saved, likes: [], time: serverTimestamp() });
+        await addDoc(collection(db, "posts"), { uid, name: me.name, caption: clean(caption.value.trim()), kind, mime: f.type, poster: cover, ...saved, likes: [], time: serverTimestamp() });
         closeSheet(); show("profile");
-      } finally { share.disabled = false; share.textContent = "Joylash"; }
+      } finally { publish.disabled = false; publish.textContent = "Joylash"; }
     });
-    openSheet("Yangi post", el("p", { textContent: file.name }), caption, share,
-      el("p", { className: "mut", style: "white-space:normal", textContent: "5 MB gacha. Post hammaga ko'rinadi." }));
+    openSheet("Yangi post", el("p", { textContent: file.name }), caption, publish,
+      el("p", { className: "mut", style: "white-space:normal", textContent: "Katta video avtomatik siqiladi (3 daqiqagacha). Siqilayotganda ilovadan chiqmang." }));
   });
 }
 
@@ -863,73 +1354,278 @@ function profilePage(main) {
   const rows = [
     auth.currentUser.email && [auth.currentUser.email, "Email"],
     me.username && ["@" + me.username, "Foydalanuvchi nomi"],
-    me.bio && [me.bio, "Tavsif"],
+    me.bio && [clean(me.bio), "Tavsif"],
     me.birthday && [me.birthday.split("-").reverse().join("."), "Tug'ilgan kun"]
   ].filter(Boolean).map(([v, label]) => el("div", { className: "row" }, el("div", {}, el("b", { textContent: v }), el("small", { textContent: label }))));
-  const posts = el("div");
-  main.append(avatar(me.avatar, me.name).appendChildClass("big"),
+  const numbers = el("div"), posts = el("div");
+  const tabs = el("div", { className: "tabs" }, ...["Postlar", "Saqlangan"].map((label, i) => el("button", { textContent: label, onclick: () => fill(i) })));
+  const fill = async i => {
+    [...tabs.children].forEach((b, n) => b.className = n === i ? "on" : "");
+    try { posts.replaceChildren(i ? grid(await savedPosts()) : await postGrid(uid)); } catch (e) { fail(e); }
+  };
+  main.append(bigAvatar(uid, me),
     el("h2", { className: "center", textContent: me.name }),
+    numbers,
     el("div", { className: "actions" },
       labeled("camera", "Rasm belgilash", () => filePicker("image/*", setPhoto)),
       labeled("edit", t("edit"), profileSheet),
       labeled("gear", t("settings"), () => show("settings"))),
     card(...rows),
     el("div", { className: "actions" }, labeled("plus", "Post joylash", newPost)),
-    posts,
+    tabs, posts,
     card(item("swap", "#3b78e7", t("switch"), "", () => $("#google").onclick()),
       item("out", "#e0455a", t("out"), "", () => signOut(auth))));
-  postGrid(uid).then(g => posts.replaceChildren(g)).catch(fail);
+  stats(uid).then(s => numbers.replaceChildren(s)).catch(fail);
+  fill(0);
 }
 
-// ---------- videolar ----------
+// ---------- reels ----------
 let watcher;
+const watched = () => { try { return JSON.parse(store.get("watched", "[]")); } catch { return []; } };
+const markWatched = id => store.set("watched", JSON.stringify([id, ...watched().filter(x => x !== id)].slice(0, 300)));
+
+function makeReel(p) {
+  const video = p.kind === "video" ? el("video", { loop: true, playsInline: true, poster: p.poster || "" }) : null;
+  const picture = video ? null : el("img", {});
+  if (video) video.onclick = () => { if (video.muted) video.muted = false; else if (video.paused) video.play(); else video.pause(); };
+
+  const action = (name, label, onclick) => {
+    const text = el("span", { textContent: label });
+    const box = el("div", { className: "act" }, iconBtn(name, () => Promise.resolve(onclick(box, text)).catch(fail)), text);
+    return box;
+  };
+  const likes = p.likes || [];
+  p.likes = likes;
+  const like = action("heart", p.likes.length, async (box, text) => {
+    const has = p.likes.includes(uid);
+    await updateDoc(p.ref, { likes: has ? arrayRemove(uid) : arrayUnion(uid) });
+    p.likes = has ? p.likes.filter(x => x !== uid) : [...p.likes, uid];
+    text.textContent = p.likes.length; box.classList.toggle("on", !has);
+  });
+  like.classList.toggle("on", p.likes.includes(uid));
+  const talkCount = el("span", { textContent: "" });
+  const talk = el("div", { className: "act" }, iconBtn("chat", () => comments(p, n => { if (n !== undefined) talkCount.textContent = n; })), talkCount);
+  const repost = action("swap", "Repost", async (box, text) => {
+    if (p.uid === uid) throw new Error("Bu o'zingizning postingiz");
+    if (!confirm("Profilingizga repost qilinsinmi?")) return;
+    const { id, ref, likes, time, from, fromUid, ...data } = p;
+    if ((await getDoc(doc(db, "posts", uid + "_" + p.fileId))).exists()) throw new Error("Allaqachon repost qilgansiz");
+    await setDoc(doc(db, "posts", uid + "_" + p.fileId), { ...data, uid, name: me.name, from: from || p.name, fromUid: fromUid || p.uid, likes: [], time: serverTimestamp() });
+    box.classList.add("on"); text.textContent = "Qilindi";
+  });
+  const send = action("up", "Ulashish", () => share(p));
+  const saveRef = doc(db, "users", uid, "saved", p.id);
+  const keep = action("file", "Saqlash", async (box, text) => {
+    const has = box.classList.contains("on");
+    if (has) await deleteDoc(saveRef); else await setDoc(saveRef, { time: serverTimestamp() });
+    box.classList.toggle("on", !has); text.textContent = has ? "Saqlash" : "Saqlandi";
+  });
+  const more = action("more", "", () => openSheet("Post", card(
+    p.uid === uid && item("trash", "#e0455a", "Postni o'chirish", "", async () => { closeSheet(); await deleteDoc(p.ref).catch(fail); closeScreen(); show("profile"); }),
+    p.uid !== uid && item("bell", "#e08a2f", "Shikoyat qilish", "", () => report("post", p.id)))));
+
+  const face = el("span", { onclick: () => userCard(p.uid) }, avatar("", p.name));
+  const name = el("b", { textContent: clean(p.name), onclick: () => userCard(p.uid) });
+  const reel = el("div", { className: "reel" }, video || picture,
+    el("div", { className: "info" },
+      el("div", { className: "who" }, face, name, p.uid !== uid && followButton(p.uid, "follow")),
+      p.fromUid && el("small", { textContent: "↻ " + clean(p.from), onclick: () => userCard(p.fromUid) }),
+      el("div", { textContent: clean(p.caption) })),
+    el("div", { className: "side-actions" }, like, talk, repost, send, keep, more));
+
+  let started = false;
+  reel.start = async () => {
+    if (!started) {
+      started = true;
+      getUser(p.uid).then(u => { name.textContent = clean(u.name); face.replaceChildren(avatar(u.avatar, u.name)); });
+      getDocs(collection(db, "posts", p.id, "comments")).then(s => talkCount.textContent = s.docs.length).catch(() => {});
+      getDoc(saveRef).then(s => { if (s.exists()) { keep.classList.add("on"); keep.lastChild.textContent = "Saqlandi"; } }).catch(() => {});
+    }
+    markWatched(p.id);
+    const src = await load(p);
+    if (picture) return picture.src = src;
+    if (!video.src) video.src = src;
+    if (reel.isConnected && reel.visible && !document.querySelector("#lock") && !(reel.closest(".feed") && document.querySelector(".screen"))) video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+  };
+  reel.stop = () => video?.pause();
+  return reel;
+}
+
+// Faqat ekranda ko'ringan post yuklanadi
+function feed(box, posts) {
+  const observer = new IntersectionObserver(entries => entries.forEach(en => {
+    const reel = en.target;
+    reel.visible = en.isIntersecting;
+    if (en.isIntersecting) reel.start().catch(fail); else reel.stop();
+  }), { threshold: 0.6 });
+  box.replaceChildren(...posts.map(p => { const r = makeReel(p); observer.observe(r); return r; }));
+  return () => { observer.disconnect(); box.querySelectorAll("video").forEach(v => v.pause()); };
+}
+
+let stopFeed;
 async function reelsPage(main, q = "") {
-  watcher?.disconnect();
-  try {
-    const snap = await getDocs(query(collection(db, "posts"), orderBy("time", "desc"), limit(30)));
-    const terms = history_();
-    const score = p => {
-      const text = (p.caption + " " + p.name).toLowerCase();
-      return terms.reduce((s, w, i) => s + (text.includes(w) ? 20 - i : 0), 0) + p.likes.length;
-    };
-    q = q.toLowerCase();
-    const posts = snap.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data() }))
-      .filter(p => p.kind === "video" && (!q || (p.caption + " " + p.name).toLowerCase().includes(q)))
-      .sort((a, b) => score(b) - score(a));
-    if (!posts.length) return main.replaceChildren(el("p", { className: "mut center", textContent: "Hozircha video yo'q. Profil bo'limidan joylang." }));
-    // Faqat ekranda ko'ringan video yuklanadi
-    watcher = new IntersectionObserver(entries => entries.forEach(async en => {
-      const video = en.target.querySelector("video");
-      if (!en.isIntersecting) return video.pause();
-      try {
-        if (!video.src) video.src = await load(en.target.post);
-        if (main.isConnected) video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
-      } catch (e) { fail(e); }
-    }), { threshold: 0.6 });
-    main.replaceChildren(...posts.map(p => {
-      const video = el("video", { loop: true, playsInline: true });
-      video.onclick = () => { if (video.muted) video.muted = false; else if (video.paused) video.play(); else video.pause(); };
-      const count = el("span", { textContent: p.likes.length });
-      const like = el("div", { className: p.likes.includes(uid) ? "like on" : "like" }, iconBtn("heart", async () => {
-        const has = p.likes.includes(uid);
-        try {
-          await updateDoc(p.ref, { likes: has ? arrayRemove(uid) : arrayUnion(uid) });
-          p.likes = has ? p.likes.filter(x => x !== uid) : [...p.likes, uid];
-          count.textContent = p.likes.length; like.classList.toggle("on", !has);
-        } catch (e) { fail(e); }
-      }), count);
-      const reel = el("div", { className: "reel" }, video,
-        el("div", { className: "info" }, el("b", { textContent: p.name, onclick: () => userCard(p.uid) }), el("div", { textContent: p.caption })), like);
-      reel.post = p; watcher.observe(reel);
-      return reel;
+  stopFeed?.();
+  let holder = main.querySelector(".feed");
+  if (!holder) {
+    holder = el("div", { className: "feed" });
+    const input = el("input", { placeholder: t("search"), hidden: true });
+    let timer;
+    input.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { remember(input.value.trim()); reelsPage(main, input.value.trim()); }, 600); };
+    const bar = el("div", { className: "reelsearch" }, input, iconBtn("search", () => {
+      input.hidden = !input.hidden;
+      if (!input.hidden) input.focus(); else if (input.value) { input.value = ""; reelsPage(main); }
     }));
+    main.replaceChildren(holder, bar);
+  }
+  try {
+    const snap = await getDocs(query(collection(db, "posts"), orderBy("time", "desc"), limit(60)));
+    const terms = history_(), old = new Set(watched());
+    q = q.toLowerCase().replace("@", "");
+    const found = snap.docs.map(d => ({ id: d.id, ref: d.ref, ...d.data() }))
+      .filter(p => !blocked.has(p.uid) && (!q || (p.caption + " " + p.name).toLowerCase().includes(q)));
+    // bir xil fayl (repost) bir marta chiqadi
+    const unique = new Map();
+    found.forEach(p => { if (!unique.has(p.fileId) || following.has(p.uid)) unique.set(p.fileId, p); });
+    const posts = [...unique.values()].map(p => {
+      const text = (p.caption + " " + p.name).toLowerCase();
+      const interest = terms.slice(0, 10).reduce((s, w) => s + (text.includes(w) ? 6 : 0), 0);
+      return { p, score: (old.has(p.id) ? 0 : 1000) + Math.min(interest, 18) + Math.min(p.likes.length, 10) + (following.has(p.uid) ? 8 : 0) + Math.random() * 20 };
+    }).sort((a, b) => b.score - a.score).map(x => x.p);
+    if (!posts.length) return holder.replaceChildren(el("p", { className: "mut center empty", textContent: q ? "Hech narsa topilmadi" : "Hozircha post yo'q. Profil bo'limidan joylang." }));
+    holder.scrollTop = 0;
+    stopFeed = feed(holder, posts);
   } catch (e) { fail(e); }
+}
+
+// ---------- ilova qulfi ----------
+const lockKey = () => "lock_" + uid;
+const readLock = () => { try { return JSON.parse(store.get(lockKey(), "null")); } catch { return null; } };
+const hash = async text => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, "0")).join("");
+const KINDS = { pattern: "Chizma", pin: "PIN kod", password: "Parol" };
+
+function codeInput(kind, done) {
+  if (kind !== "pattern") {
+    const input = el("input", { type: "password", inputMode: kind === "pin" ? "numeric" : "text", placeholder: KINDS[kind], maxLength: 32, autocomplete: "off" });
+    const form = el("form", { className: "col" }, input, el("button", { textContent: "OK" }));
+    form.onsubmit = e => {
+      e.preventDefault();
+      const v = input.value; input.value = "";
+      if (kind === "pin" && !/^\d{4,}$/.test(v)) return alert("Kamida 4 ta raqam");
+      if (v.length < 4) return alert("Kamida 4 ta belgi");
+      done(v);
+    };
+    return form;
+  }
+  const picked = [];
+  const pad = el("div", { className: "pattern" }, ...[..."123456789"].map(n => { const d = el("div", {}, el("i")); d.dataset.n = n; return d; }));
+  const add = e => {
+    const dot = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-n]");
+    if (dot && pad.contains(dot) && !picked.includes(dot.dataset.n)) { picked.push(dot.dataset.n); dot.classList.add("on"); }
+  };
+  let drawing = false;
+  pad.onpointerdown = e => { drawing = true; pad.setPointerCapture(e.pointerId); add(e); };
+  pad.onpointermove = e => drawing && add(e);
+  pad.onpointerup = pad.onpointercancel = () => {
+    if (!drawing) return;
+    drawing = false;
+    const v = picked.join("");
+    picked.length = 0; pad.querySelectorAll(".on").forEach(d => d.classList.remove("on"));
+    if (v.length >= 4) done(v); else if (v) alert("Kamida 4 ta nuqtani ulang");
+  };
+  return pad;
+}
+
+function lockApp() {
+  const lock = readLock();
+  if (!lock || document.querySelector("#lock")) return;
+  document.querySelectorAll("video,audio").forEach(v => v.pause()); playing?.pause();
+  const note = el("p", { className: "mut", textContent: KINDS[lock.kind] + "ni kiriting" });
+  let wrong = 0, wait = false;
+  const box = el("div", { id: "lock" }, el("h1", { textContent: "Krevixgram" }), note,
+    codeInput(lock.kind, async v => {
+      if (wait) return;
+      if (await hash(lock.salt + v) === lock.hash) return box.remove();
+      note.textContent = "Noto'g'ri. Qayta urining.";
+      if (++wrong % 5 === 0) { wait = true; note.textContent = "Ko'p xato. 30 soniya kuting."; setTimeout(() => { wait = false; note.textContent = "Qayta urining"; }, 30000); }
+    }),
+    el("button", { textContent: "Esdan chiqdi (hisobdan chiqish)", onclick: async () => {
+      if (!confirm("Hisobdan chiqiladi va qulf o'chadi. Davom etasizmi?")) return;
+      const key = lockKey(); await signOut(auth); try { localStorage.removeItem(key); } catch {} box.remove();
+    } }));
+  document.body.append(box);
+}
+
+function lockSheet() {
+  const lock = readLock();
+  const start = kind => {
+    let first;
+    const note = el("p", { textContent: "Yangi " + KINDS[kind].toLowerCase() + " kiriting" });
+    openSheet(KINDS[kind], note, codeInput(kind, async v => {
+      if (!first) { first = v; note.textContent = "Yana bir marta takrorlang"; return; }
+      if (first !== v) { first = null; note.textContent = "Mos kelmadi. Qaytadan kiriting"; return; }
+      const salt = crypto.randomUUID();
+      store.set(lockKey(), JSON.stringify({ kind, salt, hash: await hash(salt + v) }));
+      closeSheet(); alert("Qulf o'rnatildi");
+    }));
+  };
+  const menu = () => openSheet("Ilova qulfi", card(
+    ...Object.entries(KINDS).map(([k, label]) => item("key", "#3aa856", label, lock?.kind === k ? "Yoqilgan" : "", () => start(k))),
+    lock && item("close", "#e0455a", "Qulfni o'chirish", "", () => { try { localStorage.removeItem(lockKey()); } catch {} closeSheet(); })));
+  if (!lock) return menu();
+  openSheet("Avval hozirgi " + KINDS[lock.kind].toLowerCase() + "ni kiriting", codeInput(lock.kind, async v => {
+    if (await hash(lock.salt + v) === lock.hash) menu(); else alert("Noto'g'ri");
+  }));
+}
+
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (uid) { if (Date.now() - hiddenAt > 60000) lockApp(); beat(); }
+});
+
+// ---------- onlayn holati va ovozli signal ----------
+const beat = () => { if (uid && !document.hidden) updateDoc(doc(db, "users", uid), { seen: serverTimestamp() }).catch(() => {}); };
+let audioContext, openId = null;
+addEventListener("pointerdown", () => { try { audioContext ||= new AudioContext(); audioContext.resume(); } catch {} });
+function beep() {
+  if (store.get("sound", "1") !== "1" || !audioContext) return;
+  const o = audioContext.createOscillator(), g = audioContext.createGain(), now = audioContext.currentTime;
+  o.frequency.setValueAtTime(880, now); o.frequency.setValueAtTime(1175, now + 0.1);
+  g.gain.setValueAtTime(0.15, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+  o.connect(g).connect(audioContext.destination); o.start(now); o.stop(now + 0.3);
+  navigator.vibrate?.(120);
+}
+
+function startGlobals() {
+  stopGlobals();
+  const last = new Map();
+  let first = true;
+  globals.push(onSnapshot(query(collection(db, "chats"), where("members", "array-contains", uid)), snap => {
+    snap.docs.forEach(d => {
+      const c = d.data(), n = c.count || 0;
+      if (!first && n > (last.get(d.id) || 0) && c.lastUid && c.lastUid !== uid && !blocked.has(c.lastUid)
+        && store.get("mute_" + d.id) !== "1" && (openId !== d.id || document.hidden)) beep();
+      last.set(d.id, n);
+    });
+    first = false;
+  }, () => {}));
+  const timer = setInterval(beat, 60000);
+  globals.push(() => clearInterval(timer));
+  beat();
+}
+function stopGlobals() { globals.forEach(u => u()); globals = []; }
+async function loadMine() {
+  const [a, b] = await Promise.all([getDocs(collection(db, "users", uid, "following")), getDocs(collection(db, "users", uid, "blocked"))].map(p => p.catch(() => ({ docs: [] }))));
+  following = new Set(a.docs.map(d => d.id)); blocked = new Set(b.docs.map(d => d.id));
 }
 
 // telefonning "orqaga" tugmasi
 addEventListener("popstate", () => {
   if (!$("#sheet").hidden) closeSheet();
-  if (history.state === "chat" && document.querySelector(".screen")) return closeScreen();
+  if (document.querySelector(".screen") && history.state !== "screen") {
+    closeScreen();
+    return document.querySelectorAll(".feed .reel").forEach(r => r.visible && r.start().catch(fail));
+  }
   if (history.state === "screen") return;
   if (uid && !$("#app").hidden) show(tab);
 });
